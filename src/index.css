@@ -1,0 +1,11 @@
+@tailwind base;@tailwind components;@tailwind utilities;
+body{@apply bg-soft font-sans text-ink}
+html{scroll-behavior:smooth}
+h1,h2,h3{@apply font-head}
+@layer components{
+.box{@apply rounded-[20px] border border-brand/20 bg-white p-6 shadow-lg shadow-brand/10}
+.btn{@apply inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-brand to-deep px-6 py-3 font-bold text-white shadow-md shadow-brand/30 transition hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-60}
+.btn2{@apply rounded-2xl border border-brand px-5 py-2.5 font-semibold text-deep hover:bg-card}
+.inp{@apply mt-1 w-full rounded-[14px] border border-brand/30 bg-white px-3 py-2.5 outline-none focus:ring-2 focus:ring-brand disabled:bg-soft}
+}
+:focus-visible{outline:2px solid #E6007A;outline-offset:2px}
