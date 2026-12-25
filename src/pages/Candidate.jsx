@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { getJson, postJson, postMultipart, listOf } from '../lib/api';
+import { track, trackCustom } from '../lib/pixel';
 import { Field, Btn, Chips, Photo, Location, Steps, Retry, digits } from '../ui';
 
 const states = 'Andhra Pradesh,Arunachal Pradesh,Assam,Bihar,Chhattisgarh,Goa,Gujarat,Haryana,Himachal Pradesh,Jharkhand,Karnataka,Kerala,Madhya Pradesh,Maharashtra,Manipur,Meghalaya,Mizoram,Nagaland,Odisha,Punjab,Rajasthan,Sikkim,Tamil Nadu,Telangana,Tripura,Uttar Pradesh,Uttarakhand,West Bengal,Andaman and Nicobar Islands,Chandigarh,Dadra and Nagar Haveli and Daman and Diu,Delhi,Jammu and Kashmir,Ladakh,Lakshadweep,Puducherry'.split(',');
 const years = Array.from({ length: 60 }, (_, i) => new Date().getFullYear() + 1 - i);
 const day = (d) => (d ? String(d).slice(0, 10) : '');
 const blank = { name: localStorage.getItem('userName') || '', date_of_birth: '', gender: '', contact_no: localStorage.getItem('phone') || '', pincode: '', looking: '', looking_job_location: '', available: '', immediate: false, joining_date: '', id_type: '', id_number: '', min: '', max: '', preferred_locations: [], skills: [], education: [], certificates: [], portfolio_links: [] };
+const stepNames = ['Basic', 'Skills', 'ID & Edu', 'Docs', 'Portfolio'];
 
 
 function Skills({ value, onChange }) {
@@ -206,7 +208,10 @@ export default function Candidate({ onDone }) {
 
   async function next(e) {
     e.preventDefault();
+    const info = { user_type: 'candidate', step: step + 1, step_name: stepNames[step], mode: load.editing ? 'edit' : 'new' };
+    trackCustom(step < last ? 'CandidateNextClick' : 'CandidateSubmitClick', info);
     if (!validate()) return;
+    trackCustom('CandidateStepComplete', info);
     if (step < last) return setStep(step + 1);
     setBusy(true);
     const available = f.available === 'yes';
@@ -224,6 +229,11 @@ export default function Candidate({ onDone }) {
     const list = Object.entries(files).filter(([, v]) => v);
     try {
       await (list.length ? postMultipart('/candidate/', payload, list) : postJson('/candidate/', payload));
+      if (load.editing) trackCustom('CandidateProfileUpdated', { user_type: 'candidate' });
+      else {
+        trackCustom('CandidateProfileComplete', { user_type: 'candidate' });
+        track('SubmitApplication', { user_type: 'candidate' });
+      }
       toast.success('Profile saved'); localStorage.setItem('profile', JSON.stringify(payload)); onDone();
     } catch (err) { toast.error(err.message); } finally { setBusy(false); }
   }
@@ -234,7 +244,7 @@ export default function Candidate({ onDone }) {
   return (
     <div className="">
       <h1 className="mb-4 text-2xl font-bold">Your professional profile</h1>
-      <Steps labels={['Basic', 'Skills', 'ID & Edu', 'Docs', 'Portfolio']} step={step} off={f.looking && !india ? [2, 3, 4] : []} />
+      <Steps labels={stepNames} step={step} off={f.looking && !india ? [2, 3, 4] : []} />
       <form onSubmit={next} className="space-y-4" noValidate>
         {step === 0 && <>{photo('image', 'Profile photo (max 5MB)')}<Field label="Full Name" {...bind('name')} /><Field label="Date of Birth" type="date" max={new Date().toISOString().slice(0, 10)} {...bind('date_of_birth')} />
           <Field label="Gender" options={['male', 'female', 'other']} {...bind('gender')} /><Field label="Contact Number" inputMode="numeric" {...bind('contact_no', 10)} />
@@ -251,7 +261,7 @@ export default function Candidate({ onDone }) {
           <p className="text-sm font-medium">Preferred states (max 3)</p><div className="max-h-48 overflow-auto"><Chips max={3} items={states.map((s) => [s, s])} value={f.preferred_locations} onChange={(v) => put('preferred_locations', v)} /></div></>}
         {step === 4 && <><Rows title="Portfolio / Social links" max={5} rows={f.portfolio_links} onChange={(v) => put('portfolio_links', v)} fields={[['platform', 'Platform', { options: ['Instagram', 'LinkedIn', 'Behance', 'Other'] }], ['url', 'URL', { type: 'url' }]]} />
           <div className="rounded-2xl bg-card p-4"><b>Ready to register?</b><p className="text-sm">{f.name} · {f.contact_no} · {f.skills.length} skills</p></div></>}
-        <div className="flex justify-between">{step ? <button type="button" className="btn2" onClick={() => { setErrors({}); setStep(step - 1); }}>Back</button> : <span />}<Btn busy={busy}>{step < last ? 'Next' : load.editing ? 'Update Profile' : 'Register'}</Btn></div>
+        <div className="flex justify-between">{step ? <button type="button" className="btn2" onClick={() => { trackCustom('CandidateBackClick', { step: step + 1, step_name: stepNames[step] }); setErrors({}); setStep(step - 1); }}>Back</button> : <span />}<Btn busy={busy}>{step < last ? 'Next' : load.editing ? 'Update Profile' : 'Register'}</Btn></div>
       </form>
     </div>
   );

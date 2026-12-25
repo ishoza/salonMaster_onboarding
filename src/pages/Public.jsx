@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Store, Briefcase } from 'lucide-react';
 import { postJson } from '../lib/api';
+import { track, trackCustom } from '../lib/pixel';
 import { Field, Btn, digits } from '../ui';
 
 const roles = { salon: ['Salon', 'salon', Store, 'Register your salon and find skilled professionals'], worker: ['Job Seeker', 'worker', Briefcase, 'Find salon jobs and build your career'] };
@@ -13,8 +14,10 @@ export function Register({ role, onDone, onBack }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const bind = (k) => ({ value: f[k], error: errors[k], onChange: (e) => set({ ...f, [k]: k === 'phone' ? digits(e.target.value, 10) : e.target.value }) });
+  const info = { user_type: role === 'salon' ? 'salon' : 'candidate' };
   async function submit(e) {
     e.preventDefault();
+    trackCustom('RegisterButtonClick', info);
     const x = {};
     if (!f.name.trim()) x.name = 'Full name is required';
     if (f.phone.length !== 10) x.phone = 'Please enter exactly 10 digits';
@@ -30,12 +33,13 @@ export function Register({ role, onDone, onBack }) {
       if (r.data?.userId) localStorage.setItem('userId', r.data.userId);
       const otp = r.otp || r.data?.otp;
       if (import.meta.env.DEV && otp) { console.log('DEV OTP', otp); toast(`DEV OTP: ${otp}`); }
+      track('Lead', info);
       onDone(f.phone);
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
   return (
     <Center>
-      <p className="text-sm"><span className="rounded-full bg-card px-3 py-1 font-semibold text-deep">Registering as: {roles[role][0]}</span> <button type="button" onClick={onBack} className="ml-2 underline">Change role</button></p>
+      <p className="text-sm"><span className="rounded-full bg-card px-3 py-1 font-semibold text-deep">Registering as: {roles[role][0]}</span> <button type="button" onClick={() => { trackCustom('ChangeRoleClick', info); onBack(); }} className="ml-2 underline">Change role</button></p>
       <div><h1 className="text-2xl font-bold">Register to Continue</h1><p className="text-muted">Create your account to start your onboarding</p></div>
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{error}</p>}
       <form onSubmit={submit} className="space-y-3" noValidate>
@@ -47,7 +51,7 @@ export function Register({ role, onDone, onBack }) {
         {errors.terms && <p className="text-xs text-red-600">{errors.terms}</p>}
         <div className="grid"><Btn busy={busy} busyText="Creating your account...">Register</Btn></div>
       </form>
-      <p className="text-center text-sm">Already have an account? <a className="font-semibold text-deep" href="https://thesalonmaster.com/" target="_blank" rel="noopener noreferrer">Login</a></p>
+      <p className="text-center text-sm">Already have an account? <a className="font-semibold text-deep" href="https://thesalonmaster.com/" target="_blank" rel="noopener noreferrer" onClick={() => trackCustom('LoginClick', info)}>Login</a></p>
     </Center>
   );
 }
@@ -68,16 +72,19 @@ export function Verify({ phone, onDone, onBack }) {
   }
   async function verify(e) {
     e.preventDefault();
+    trackCustom('VerifyButtonClick');
     if (otp.join('').length !== 4) return toast.error('4-digit OTP daalein');
     setBusy(true);
     try {
       const { data } = await postJson('/auth/verify-otp-salonmaster', { whatsapp_number: phone, otp: otp.join(''), deviceToken: '' });
       const type_ = data.user.domain_type;
       Object.entries({ token: data.accessToken, userId: data.user.id, userType: type_, isLoggedIn: 'true', userName: data.user.name || '', phone: phone }).forEach(([k, v]) => localStorage.setItem(k, v));
+      track('CompleteRegistration', { user_type: type_ === 'salon' ? 'salon' : 'candidate' });
       onDone();
     } catch (err) { toast.error(err.message); } finally { setBusy(false); }
   }
   async function resend() {
+    trackCustom('ResendOtpClick');
     setWait(30);
     try { await postJson('/auth/resend-otp-salonmaster', { whatsapp_number: phone }); toast.success('OTP dobara bhej diya'); }
     catch (err) { toast.error(err.message); setWait(0); }
@@ -85,7 +92,7 @@ export function Verify({ phone, onDone, onBack }) {
   return (
     <Center>
       <h1 className="text-2xl font-bold">Verify Your WhatsApp Number</h1>
-      <p className="text-muted">OTP sent to +91 ••••••{phone.slice(-4)} <button type="button" className="underline" onClick={onBack}>Change</button></p>
+      <p className="text-muted">OTP sent to +91 ••••••{phone.slice(-4)} <button type="button" className="underline" onClick={() => { trackCustom('ChangeNumberClick'); onBack(); }}>Change</button></p>
       <form onSubmit={verify} className="space-y-4">
         <div className="flex justify-center gap-3">{otp.map((v, i) => <input key={i} ref={(el) => (boxes.current[i] = el)} aria-label={`OTP digit ${i + 1}`} inputMode="numeric" autoComplete={i ? 'off' : 'one-time-code'} autoFocus={!i} value={v} className="inp !w-14 text-center text-2xl"
           onChange={(e) => type(i, e.target.value)} onFocus={(e) => e.target.select()} onPaste={(e) => { e.preventDefault(); type(0, e.clipboardData.getData('text')); }}
@@ -96,4 +103,3 @@ export function Verify({ phone, onDone, onBack }) {
     </Center>
   );
 }
-
